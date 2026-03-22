@@ -22,6 +22,7 @@ type Deps struct {
 	UserSvc    *service.UserService
 	ProfileSvc *service.ProfileService
 	DeckSvc    *service.DeckService
+	CardSvc    *service.CardService
 }
 
 func New(cfg *config.Config, deps Deps) *Server {
@@ -52,6 +53,7 @@ func registerRoutes(r *gin.Engine, deps Deps) {
 
 	userH := handler.NewUserHandler(deps.UserSvc, deps.ProfileSvc)
 	deckH := handler.NewDeckHandler(deps.DeckSvc)
+	cardH := handler.NewCardHandler(deps.CardSvc)
 
 	api := r.Group("/api")
 
@@ -78,6 +80,18 @@ func registerRoutes(r *gin.Engine, deps Deps) {
 		decks.PATCH("/:id", deckH.Update)
 		decks.DELETE("/:id", deckH.Delete)
 		decks.POST("/:id/favorite", deckH.ToggleFavorite)
+
+		// card routes nested under deck
+		deckCards := protected.Group("/decks/:deckId/cards")
+		deckCards.GET("", cardH.GetByDeckID)
+		deckCards.POST("", cardH.Create)
+		deckCards.PUT("", cardH.BulkUpsert)
+
+		// card routes by card id
+		cards := protected.Group("/cards")
+		cards.PATCH("/:id", cardH.Update)
+		cards.DELETE("/:id", cardH.Delete)
+		cards.POST("/:id/review", cardH.Review)
 	}
 }
 

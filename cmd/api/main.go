@@ -34,6 +34,7 @@ func main() {
 		UserSvc:    service.NewUserService(gdb),
 		ProfileSvc: service.NewProfileService(gdb),
 		DeckSvc:    service.NewDeckService(gdb),
+		CardSvc:    service.NewCardService(gdb),
 	})
 
 	go func() {
