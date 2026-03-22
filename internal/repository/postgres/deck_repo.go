@@ -100,13 +100,13 @@ func (r *deckRepo) ToggleFavorite(ctx context.Context, userID, deckID string) (b
 
 	if favorited {
 		err = r.db.WithContext(ctx).
-			Exec("DELETE FROM deck_favorites WHERE user_id = ? AND deck_id = ?", userID, deckID).
+			Delete(&DeckFavorite{}, "user_id = ? AND deck_id = ?", userID, deckID).
 			Error
 		return false, err
 	}
 
 	err = r.db.WithContext(ctx).
-		Exec("INSERT INTO deck_favorites (user_id, deck_id) VALUES (?, ?)", userID, deckID).
+		Create(&DeckFavorite{UserID: userID, DeckID: deckID}).
 		Error
 	return true, err
 }

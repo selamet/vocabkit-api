@@ -45,9 +45,9 @@ func (r *achievementRepo) GetByUserID(ctx context.Context, userID string) ([]dom
 }
 
 func (r *achievementRepo) Unlock(ctx context.Context, userID, achievementID string) error {
+	record := UserAchievement{UserID: userID, AchievementID: achievementID}
 	return r.db.WithContext(ctx).
-		Exec(`INSERT INTO user_achievements (user_id, achievement_id)
-		      VALUES (?, ?) ON CONFLICT (user_id, achievement_id) DO NOTHING`,
-			userID, achievementID,
-		).Error
+		Where(record).
+		FirstOrCreate(&record).
+		Error
 }
