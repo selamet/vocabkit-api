@@ -1,9 +1,6 @@
 package domain
 
-import (
-	"context"
-	"time"
-)
+import "time"
 
 type Achievement struct {
 	ID             string     `json:"id"             gorm:"primaryKey;type:uuid"`
@@ -17,8 +14,8 @@ type Achievement struct {
 	UnlockedAt     *time.Time `json:"unlockedAt"     gorm:"-"`
 }
 
-type AchievementRepository interface {
-	GetAll(ctx context.Context) ([]Achievement, error)
-	GetByUserID(ctx context.Context, userID string) ([]Achievement, error)
-	Unlock(ctx context.Context, userID, achievementID string) error
+type UserAchievement struct {
+	UserID        string    `gorm:"primaryKey;type:uuid"`
+	AchievementID string    `gorm:"primaryKey;type:uuid"`
+	UnlockedAt    time.Time `gorm:"not null;default:now()"`
 }

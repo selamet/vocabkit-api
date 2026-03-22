@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"context"
 	"time"
 
 	"github.com/lib/pq"
@@ -34,6 +33,12 @@ type Deck struct {
 	UpdatedAt      time.Time      `json:"updatedAt"      gorm:"not null;default:now()"`
 }
 
+type DeckFavorite struct {
+	UserID    string    `gorm:"primaryKey;type:uuid"`
+	DeckID    string    `gorm:"primaryKey;type:uuid"`
+	CreatedAt time.Time `gorm:"not null;default:now()"`
+}
+
 type DeckFilters struct {
 	Query      string
 	CategoryID string
@@ -41,15 +46,4 @@ type DeckFilters struct {
 	SortBy     string // "popular" | "newest" | "rating"
 	AuthorID   string
 	ViewerID   string
-}
-
-type DeckRepository interface {
-	GetAll(ctx context.Context, filters DeckFilters) ([]Deck, error)
-	GetByID(ctx context.Context, id string) (*Deck, error)
-	GetByAuthorID(ctx context.Context, authorID string) ([]Deck, error)
-	Create(ctx context.Context, deck *Deck) error
-	Update(ctx context.Context, deck *Deck) error
-	Delete(ctx context.Context, id string) error
-	IsFavorited(ctx context.Context, userID, deckID string) (bool, error)
-	ToggleFavorite(ctx context.Context, userID, deckID string) (bool, error)
 }

@@ -1,9 +1,6 @@
 package domain
 
-import (
-	"context"
-	"time"
-)
+import "time"
 
 type Card struct {
 	ID           string    `json:"id"           gorm:"primaryKey;type:uuid"`
@@ -19,13 +16,4 @@ type Card struct {
 	ReviewCount  int       `json:"reviewCount"  gorm:"not null;default:0"`
 	CreatedAt    time.Time `json:"createdAt"    gorm:"not null;default:now()"`
 	UpdatedAt    time.Time `json:"updatedAt"    gorm:"not null;default:now()"`
-}
-
-type CardRepository interface {
-	GetByDeckID(ctx context.Context, deckID string) ([]Card, error)
-	GetByID(ctx context.Context, id string) (*Card, error)
-	Create(ctx context.Context, card *Card) error
-	Update(ctx context.Context, card *Card) error
-	Delete(ctx context.Context, id string) error
-	BulkUpsert(ctx context.Context, deckID string, cards []Card) error
 }

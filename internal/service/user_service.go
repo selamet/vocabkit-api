@@ -2,27 +2,29 @@ package service
 
 import (
 	"context"
+	"errors"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/selamet/vocabkit-api/internal/domain"
 )
 
 type UserService struct {
-	users domain.UserRepository
-	decks domain.DeckRepository
-	cards domain.CardRepository
+	db *gorm.DB
 }
 
-func NewUserService(
-	users domain.UserRepository,
-	decks domain.DeckRepository,
-	cards domain.CardRepository,
-) *UserService {
-	return &UserService{users: users, decks: decks, cards: cards}
+func NewUserService(db *gorm.DB) *UserService {
+	return &UserService{db: db}
 }
 
 func (s *UserService) GetMe(ctx context.Context, userID string) (*domain.User, error) {
-	return s.users.GetByID(ctx, userID)
+	var user domain.User
+	err := s.db.WithContext(ctx).First(&user, "id = ?", userID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, domain.ErrNotFound
+	}
+	return &user, err
 }
 
 type UpdateMeRequest struct {
@@ -32,56 +34,53 @@ type UpdateMeRequest struct {
 }
 
 func (s *UserService) UpdateMe(ctx context.Context, userID string, req UpdateMeRequest) (*domain.User, error) {
-	u, err := s.users.GetByID(ctx, userID)
-	if err != nil {
+	var user domain.User
+	if err := s.db.WithContext(ctx).First(&user, "id = ?", userID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, domain.ErrNotFound
+		}
 		return nil, err
 	}
 
 	if req.Name != "" {
-		u.Name = req.Name
+		user.Name = req.Name
 	}
 	if req.Bio != "" {
-		u.Bio = req.Bio
+		user.Bio = req.Bio
 	}
 	if req.Avatar != "" {
-		u.Avatar = req.Avatar
+		user.Avatar = req.Avatar
 	}
-	u.UpdatedAt = time.Now()
+	user.UpdatedAt = time.Now()
 
-	if err := s.users.Update(ctx, u); err != nil {
+	if err := s.db.WithContext(ctx).Save(&user).Error; err != nil {
 		return nil, err
 	}
-	return u, nil
+	return &user, nil
 }
 
 // RecalculateStats recomputes deck_count and cards_learned from the DB
 // and persists the updated values. Call after deck/card mutations or session completion.
 func (s *UserService) RecalculateStats(ctx context.Context, userID string) error {
-	u, err := s.users.GetByID(ctx, userID)
-	if err != nil {
+	var deckCount int64
+	if err := s.db.WithContext(ctx).Model(&domain.Deck{}).
+		Where("author_id = ?", userID).Count(&deckCount).Error; err != nil {
 		return err
 	}
 
-	decks, err := s.decks.GetByAuthorID(ctx, userID)
-	if err != nil {
+	var learnedCount int64
+	if err := s.db.WithContext(ctx).Model(&domain.Card{}).
+		Joins("JOIN decks ON decks.id = cards.deck_id").
+		Where("decks.author_id = ? AND cards.mastery_level > 0", userID).
+		Count(&learnedCount).Error; err != nil {
 		return err
 	}
-	u.DeckCount = len(decks)
 
-	learned := 0
-	for _, d := range decks {
-		cards, err := s.cards.GetByDeckID(ctx, d.ID)
-		if err != nil {
-			return err
-		}
-		for _, c := range cards {
-			if c.MasteryLevel > 0 {
-				learned++
-			}
-		}
-	}
-	u.CardsLearned = learned
-	u.UpdatedAt = time.Now()
-
-	return s.users.Update(ctx, u)
+	return s.db.WithContext(ctx).Model(&domain.User{}).
+		Where("id = ?", userID).
+		Updates(map[string]any{
+			"deck_count":    deckCount,
+			"cards_learned": learnedCount,
+			"updated_at":    time.Now(),
+		}).Error
 }

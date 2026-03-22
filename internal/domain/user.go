@@ -1,9 +1,6 @@
 package domain
 
-import (
-	"context"
-	"time"
-)
+import "time"
 
 type User struct {
 	ID            string     `json:"id"            gorm:"primaryKey;type:uuid"`
@@ -21,11 +18,4 @@ type User struct {
 	LastStudyAt   *time.Time `json:"lastStudyAt"`
 	JoinedAt      time.Time  `json:"joinedAt"      gorm:"not null;default:now()"`
 	UpdatedAt     time.Time  `json:"updatedAt"     gorm:"not null;default:now()"`
-}
-
-type UserRepository interface {
-	GetByID(ctx context.Context, id string) (*User, error)
-	GetByEmail(ctx context.Context, email string) (*User, error)
-	Create(ctx context.Context, user *User) error
-	Update(ctx context.Context, user *User) error
 }
