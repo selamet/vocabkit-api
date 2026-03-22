@@ -2,81 +2,52 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
+	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/selamet/vocabkit-api/internal/domain"
 )
 
-type achievementRepo struct{ db *sql.DB }
+type achievementRepo struct{ db *gorm.DB }
 
 func (r *achievementRepo) GetAll(ctx context.Context) ([]domain.Achievement, error) {
-	const q = `
-		SELECT id, title, description, icon, tier, xp_reward,
-		       condition_type, condition_value
-		FROM achievements
-		ORDER BY tier, xp_reward`
-
-	rows, err := r.db.QueryContext(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
 	var achievements []domain.Achievement
-	for rows.Next() {
-		a, err := scanAchievement(rows)
-		if err != nil {
-			return nil, err
-		}
-		achievements = append(achievements, *a)
-	}
-	return achievements, rows.Err()
+	err := r.db.WithContext(ctx).
+		Order("tier, xp_reward").
+		Find(&achievements).Error
+	return achievements, err
 }
 
 func (r *achievementRepo) GetByUserID(ctx context.Context, userID string) ([]domain.Achievement, error) {
-	const q = `
-		SELECT a.id, a.title, a.description, a.icon, a.tier, a.xp_reward,
-		       a.condition_type, a.condition_value, ua.unlocked_at
-		FROM achievements a
-		LEFT JOIN user_achievements ua
-		       ON ua.achievement_id = a.id AND ua.user_id = $1
-		ORDER BY a.tier, a.xp_reward`
+	type row struct {
+		domain.Achievement
+		UnlockedAt *time.Time `gorm:"column:unlocked_at"`
+	}
 
-	rows, err := r.db.QueryContext(ctx, q, userID)
+	var rows []row
+	err := r.db.WithContext(ctx).
+		Table("achievements a").
+		Select("a.*, ua.unlocked_at").
+		Joins("LEFT JOIN user_achievements ua ON ua.achievement_id = a.id AND ua.user_id = ?", userID).
+		Order("a.tier, a.xp_reward").
+		Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 
-	var achievements []domain.Achievement
-	for rows.Next() {
-		var a domain.Achievement
-		if err := rows.Scan(
-			&a.ID, &a.Title, &a.Description, &a.Icon, &a.Tier, &a.XPReward,
-			&a.ConditionType, &a.ConditionValue, &a.UnlockedAt,
-		); err != nil {
-			return nil, err
-		}
-		achievements = append(achievements, a)
+	achievements := make([]domain.Achievement, len(rows))
+	for i, r := range rows {
+		achievements[i] = r.Achievement
+		achievements[i].UnlockedAt = r.UnlockedAt
 	}
-	return achievements, rows.Err()
+	return achievements, nil
 }
 
 func (r *achievementRepo) Unlock(ctx context.Context, userID, achievementID string) error {
-	const q = `
-		INSERT INTO user_achievements (user_id, achievement_id)
-		VALUES ($1, $2)
-		ON CONFLICT (user_id, achievement_id) DO NOTHING`
-
-	_, err := r.db.ExecContext(ctx, q, userID, achievementID)
-	return err
-}
-
-func scanAchievement(rows *sql.Rows) (*domain.Achievement, error) {
-	var a domain.Achievement
-	err := rows.Scan(
-		&a.ID, &a.Title, &a.Description, &a.Icon, &a.Tier, &a.XPReward,
-		&a.ConditionType, &a.ConditionValue,
-	)
-	return &a, err
+	return r.db.WithContext(ctx).
+		Exec(`INSERT INTO user_achievements (user_id, achievement_id)
+		      VALUES (?, ?) ON CONFLICT (user_id, achievement_id) DO NOTHING`,
+			userID, achievementID,
+		).Error
 }

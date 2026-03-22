@@ -2,54 +2,24 @@ package postgres
 
 import (
 	"context"
-	"database/sql"
+
+	"gorm.io/gorm"
 
 	"github.com/selamet/vocabkit-api/internal/domain"
 )
 
-type sessionRepo struct{ db *sql.DB }
+type sessionRepo struct{ db *gorm.DB }
 
 func (r *sessionRepo) Create(ctx context.Context, s *domain.StudySession) error {
-	const q = `
-		INSERT INTO study_sessions
-			(id, user_id, deck_id, deck_title, mode, correct_count, wrong_count,
-			 skipped_count, duration, xp_earned, completed_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`
-
-	_, err := r.db.ExecContext(ctx, q,
-		s.ID, s.UserID, s.DeckID, s.DeckTitle, s.Mode,
-		s.CorrectCount, s.WrongCount, s.SkippedCount,
-		s.Duration, s.XPEarned, s.CompletedAt,
-	)
-	return err
+	return r.db.WithContext(ctx).Create(s).Error
 }
 
 func (r *sessionRepo) GetByUserID(ctx context.Context, userID string, limit int) ([]domain.StudySession, error) {
-	const q = `
-		SELECT id, user_id, deck_id, deck_title, mode, correct_count, wrong_count,
-		       skipped_count, duration, xp_earned, completed_at
-		FROM study_sessions
-		WHERE user_id = $1
-		ORDER BY completed_at DESC
-		LIMIT $2`
-
-	rows, err := r.db.QueryContext(ctx, q, userID, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
 	var sessions []domain.StudySession
-	for rows.Next() {
-		var s domain.StudySession
-		if err := rows.Scan(
-			&s.ID, &s.UserID, &s.DeckID, &s.DeckTitle, &s.Mode,
-			&s.CorrectCount, &s.WrongCount, &s.SkippedCount,
-			&s.Duration, &s.XPEarned, &s.CompletedAt,
-		); err != nil {
-			return nil, err
-		}
-		sessions = append(sessions, s)
-	}
-	return sessions, rows.Err()
+	err := r.db.WithContext(ctx).
+		Where("user_id = ?", userID).
+		Order("completed_at DESC").
+		Limit(limit).
+		Find(&sessions).Error
+	return sessions, err
 }
