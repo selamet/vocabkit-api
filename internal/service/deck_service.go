@@ -20,39 +20,48 @@ type DeckResponse struct {
 }
 
 type CreateDeckRequest struct {
-	Title          string   `json:"title"          binding:"required"`
-	Description    string   `json:"description"`
-	Emoji          string   `json:"emoji"`
-	CoverColor     string   `json:"coverColor"`
-	Visibility     string   `json:"visibility"`
+	Title          string   `json:"title"          binding:"required,min=1,max=200"`
+	Description    string   `json:"description"    binding:"omitempty,max=2000"`
+	Emoji          string   `json:"emoji"          binding:"omitempty,max=10"`
+	CoverColor     string   `json:"coverColor"     binding:"omitempty,max=20"`
+	Visibility     string   `json:"visibility"     binding:"omitempty,oneof=public private"`
 	CategoryID     *string  `json:"categoryId"`
-	Language       string   `json:"language"`
-	TargetLanguage string   `json:"targetLanguage"`
-	Tags           []string `json:"tags"`
+	Language       string   `json:"language"       binding:"omitempty,max=10"`
+	TargetLanguage string   `json:"targetLanguage" binding:"omitempty,max=10"`
+	Tags           []string `json:"tags"           binding:"omitempty,max=20,dive,max=50"`
 }
 
 type UpdateDeckRequest struct {
-	Title          *string  `json:"title"`
-	Description    *string  `json:"description"`
-	Emoji          *string  `json:"emoji"`
-	CoverColor     *string  `json:"coverColor"`
-	Visibility     *string  `json:"visibility"`
+	Title          *string  `json:"title"          binding:"omitempty,min=1,max=200"`
+	Description    *string  `json:"description"    binding:"omitempty,max=2000"`
+	Emoji          *string  `json:"emoji"          binding:"omitempty,max=10"`
+	CoverColor     *string  `json:"coverColor"     binding:"omitempty,max=20"`
+	Visibility     *string  `json:"visibility"     binding:"omitempty,oneof=public private"`
 	CategoryID     *string  `json:"categoryId"`
-	Language       *string  `json:"language"`
-	TargetLanguage *string  `json:"targetLanguage"`
-	Tags           []string `json:"tags"`
+	Language       *string  `json:"language"       binding:"omitempty,max=10"`
+	TargetLanguage *string  `json:"targetLanguage" binding:"omitempty,max=10"`
+	Tags           []string `json:"tags"           binding:"omitempty,max=20,dive,max=50"`
 }
 
 type DeckService struct {
-	db      *gorm.DB
-	userSvc *UserService
+	db *gorm.DB
 }
 
-func NewDeckService(db *gorm.DB, userSvc *UserService) *DeckService {
-	return &DeckService{db: db, userSvc: userSvc}
+func NewDeckService(db *gorm.DB) *DeckService {
+	return &DeckService{db: db}
 }
 
 func (s *DeckService) GetAll(ctx context.Context, filters domain.DeckFilters, viewerID string) ([]DeckResponse, error) {
+	pageSize := filters.PageSize
+	if pageSize <= 0 || pageSize > 100 {
+		pageSize = 20
+	}
+	page := filters.Page
+	if page < 1 {
+		page = 1
+	}
+	offset := (page - 1) * pageSize
+
 	q := s.db.WithContext(ctx).
 		Table("decks d").
 		Select(`d.*, u.name as author_name, u.avatar as author_avatar,
@@ -80,7 +89,7 @@ func (s *DeckService) GetAll(ctx context.Context, filters domain.DeckFilters, vi
 	}
 
 	var rows []DeckResponse
-	if err := q.Scan(&rows).Error; err != nil {
+	if err := q.Limit(pageSize).Offset(offset).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 
@@ -159,11 +168,13 @@ func (s *DeckService) Create(ctx context.Context, userID string, req CreateDeckR
 		UpdatedAt:      time.Now(),
 	}
 
-	if err := s.db.WithContext(ctx).Create(&deck).Error; err != nil {
-		return nil, err
-	}
-
-	if err := s.userSvc.RecalculateStats(ctx, userID); err != nil {
+	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&deck).Error; err != nil {
+			return err
+		}
+		return recalcUserStats(ctx, tx, userID)
+	})
+	if err != nil {
 		return nil, err
 	}
 
@@ -178,7 +189,6 @@ func (s *DeckService) Update(ctx context.Context, id, userID string, req UpdateD
 		}
 		return nil, err
 	}
-
 	if deck.AuthorID != userID {
 		return nil, ErrForbidden
 	}
@@ -220,23 +230,22 @@ func (s *DeckService) Update(ctx context.Context, id, userID string, req UpdateD
 }
 
 func (s *DeckService) Delete(ctx context.Context, id, userID string) error {
-	var deck domain.Deck
-	if err := s.db.WithContext(ctx).First(&deck, "id = ?", id).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return domain.ErrNotFound
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var deck domain.Deck
+		if err := tx.First(&deck, "id = ?", id).Error; err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return domain.ErrNotFound
+			}
+			return err
 		}
-		return err
-	}
-
-	if deck.AuthorID != userID {
-		return ErrForbidden
-	}
-
-	if err := s.db.WithContext(ctx).Delete(&deck).Error; err != nil {
-		return err
-	}
-
-	return s.userSvc.RecalculateStats(ctx, userID)
+		if deck.AuthorID != userID {
+			return ErrForbidden
+		}
+		if err := tx.Delete(&deck).Error; err != nil {
+			return err
+		}
+		return recalcUserStats(ctx, tx, userID)
+	})
 }
 
 func (s *DeckService) ToggleFavorite(ctx context.Context, deckID, userID string) (bool, error) {
@@ -255,7 +264,6 @@ func (s *DeckService) ToggleFavorite(ctx context.Context, deckID, userID string)
 	return true, err
 }
 
-// populateProgress fetches card mastery stats for a batch of decks.
 func (s *DeckService) populateProgress(ctx context.Context, decks []DeckResponse) error {
 	if len(decks) == 0 {
 		return nil

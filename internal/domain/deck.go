@@ -46,6 +46,6 @@ type DeckFilters struct {
 	CategoryID string
 	Language   string
 	SortBy     string // "popular" | "newest" | "rating"
-	AuthorID   string
-	ViewerID   string
+	Page       int    // 1-based, default 1
+	PageSize   int    // default 20, max 100
 }

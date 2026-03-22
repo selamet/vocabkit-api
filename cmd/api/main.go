@@ -1,7 +1,14 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/joho/godotenv"
 
@@ -23,17 +30,29 @@ func main() {
 		log.Fatalf("db connect: %v", err)
 	}
 
-	userSvc := service.NewUserService(gdb)
-
 	srv := server.New(cfg, server.Deps{
-		UserSvc:    userSvc,
+		UserSvc:    service.NewUserService(gdb),
 		ProfileSvc: service.NewProfileService(gdb),
-		DeckSvc:    service.NewDeckService(gdb, userSvc),
+		DeckSvc:    service.NewDeckService(gdb),
 	})
 
-	log.Printf("starting server on port %s", cfg.Port)
+	go func() {
+		log.Printf("starting server on port %s", cfg.Port)
+		if err := srv.Run(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("server error: %v", err)
+		}
+	}()
 
-	if err := srv.Run(); err != nil {
-		log.Fatalf("server error: %v", err)
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
+
+	log.Println("shutting down server...")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := srv.Shutdown(ctx); err != nil {
+		log.Fatalf("server forced to shutdown: %v", err)
 	}
+	log.Println("server stopped")
 }

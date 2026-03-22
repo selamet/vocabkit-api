@@ -28,59 +28,34 @@ func (s *UserService) GetMe(ctx context.Context, userID string) (*domain.User, e
 }
 
 type UpdateMeRequest struct {
-	Name   string `json:"name"`
-	Bio    string `json:"bio"`
-	Avatar string `json:"avatar"`
+	Name   string `json:"name"   binding:"omitempty,min=1,max=100"`
+	Bio    string `json:"bio"    binding:"omitempty,max=500"`
+	Avatar string `json:"avatar" binding:"omitempty,max=500"`
 }
 
 func (s *UserService) UpdateMe(ctx context.Context, userID string, req UpdateMeRequest) (*domain.User, error) {
-	var user domain.User
-	if err := s.db.WithContext(ctx).First(&user, "id = ?", userID).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, domain.ErrNotFound
-		}
-		return nil, err
-	}
-
+	updates := map[string]any{"updated_at": time.Now()}
 	if req.Name != "" {
-		user.Name = req.Name
+		updates["name"] = req.Name
 	}
 	if req.Bio != "" {
-		user.Bio = req.Bio
+		updates["bio"] = req.Bio
 	}
 	if req.Avatar != "" {
-		user.Avatar = req.Avatar
+		updates["avatar"] = req.Avatar
 	}
-	user.UpdatedAt = time.Now()
 
-	if err := s.db.WithContext(ctx).Save(&user).Error; err != nil {
-		return nil, err
+	res := s.db.WithContext(ctx).Model(&domain.User{}).Where("id = ?", userID).Updates(updates)
+	if res.Error != nil {
+		return nil, res.Error
 	}
-	return &user, nil
+	if res.RowsAffected == 0 {
+		return nil, domain.ErrNotFound
+	}
+
+	return s.GetMe(ctx, userID)
 }
 
-// RecalculateStats recomputes deck_count and cards_learned from the DB
-// and persists the updated values. Call after deck/card mutations or session completion.
 func (s *UserService) RecalculateStats(ctx context.Context, userID string) error {
-	var deckCount int64
-	if err := s.db.WithContext(ctx).Model(&domain.Deck{}).
-		Where("author_id = ?", userID).Count(&deckCount).Error; err != nil {
-		return err
-	}
-
-	var learnedCount int64
-	if err := s.db.WithContext(ctx).Model(&domain.Card{}).
-		Joins("JOIN decks ON decks.id = cards.deck_id").
-		Where("decks.author_id = ? AND cards.mastery_level > 0", userID).
-		Count(&learnedCount).Error; err != nil {
-		return err
-	}
-
-	return s.db.WithContext(ctx).Model(&domain.User{}).
-		Where("id = ?", userID).
-		Updates(map[string]any{
-			"deck_count":    deckCount,
-			"cards_learned": learnedCount,
-			"updated_at":    time.Now(),
-		}).Error
+	return recalcUserStats(ctx, s.db, userID)
 }

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -19,11 +20,16 @@ func NewDeckHandler(deckSvc *service.DeckService) *DeckHandler {
 }
 
 func (h *DeckHandler) GetAll(c *gin.Context) {
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+
 	filters := domain.DeckFilters{
 		Query:      c.Query("q"),
 		CategoryID: c.Query("category_id"),
 		Language:   c.Query("language"),
 		SortBy:     c.Query("sort_by"),
+		Page:       page,
+		PageSize:   pageSize,
 	}
 
 	decks, err := h.deckSvc.GetAll(c.Request.Context(), filters, middleware.GetUserID(c))

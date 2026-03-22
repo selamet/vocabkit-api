@@ -1,6 +1,10 @@
 package server
 
 import (
+	"context"
+	"net/http"
+	"time"
+
 	"github.com/gin-gonic/gin"
 
 	"github.com/selamet/vocabkit-api/internal/config"
@@ -11,8 +15,7 @@ import (
 )
 
 type Server struct {
-	router *gin.Engine
-	cfg    *config.Config
+	http *http.Server
 }
 
 type Deps struct {
@@ -22,26 +25,37 @@ type Deps struct {
 }
 
 func New(cfg *config.Config, deps Deps) *Server {
-	router := gin.Default()
+	router := gin.New()
+	router.Use(gin.Recovery())
+	router.Use(middleware.RequestID())
+	router.Use(middleware.CORS())
 
 	if err := router.SetTrustedProxies(nil); err != nil {
 		panic("failed to set trusted proxies: " + err.Error())
 	}
 
-	s := &Server{router: router, cfg: cfg}
-	s.registerRoutes(deps)
-	return s
+	registerRoutes(router, deps)
+
+	return &Server{
+		http: &http.Server{
+			Addr:         ":" + cfg.Port,
+			Handler:      router,
+			ReadTimeout:  15 * time.Second,
+			WriteTimeout: 15 * time.Second,
+			IdleTimeout:  60 * time.Second,
+		},
+	}
 }
 
-func (s *Server) registerRoutes(deps Deps) {
-	s.router.GET("/health", health.Handler)
+func registerRoutes(r *gin.Engine, deps Deps) {
+	r.GET("/health", health.Handler)
 
 	userH := handler.NewUserHandler(deps.UserSvc, deps.ProfileSvc)
 	deckH := handler.NewDeckHandler(deps.DeckSvc)
 
-	api := s.router.Group("/api")
+	api := r.Group("/api")
 
-	// Public deck routes (optional auth to populate is_owned/is_favorited)
+	// Public deck routes — optional auth populates is_owned / is_favorited
 	decksPublic := api.Group("/decks")
 	decksPublic.Use(middleware.OptionalAuth())
 	{
@@ -68,5 +82,9 @@ func (s *Server) registerRoutes(deps Deps) {
 }
 
 func (s *Server) Run() error {
-	return s.router.Run(":" + s.cfg.Port)
+	return s.http.ListenAndServe()
+}
+
+func (s *Server) Shutdown(ctx context.Context) error {
+	return s.http.Shutdown(ctx)
 }
