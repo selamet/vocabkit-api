@@ -30,11 +30,14 @@ func main() {
 		log.Fatalf("db connect: %v", err)
 	}
 
+	achieveSvc := service.NewAchievementService(gdb)
+
 	srv := server.New(cfg, server.Deps{
 		UserSvc:    service.NewUserService(gdb),
 		ProfileSvc: service.NewProfileService(gdb),
 		DeckSvc:    service.NewDeckService(gdb),
 		CardSvc:    service.NewCardService(gdb),
+		SessionSvc: service.NewSessionService(gdb, achieveSvc),
 	})
 
 	go func() {
