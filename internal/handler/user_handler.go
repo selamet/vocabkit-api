@@ -63,9 +63,12 @@ func (h *UserHandler) GetProfile(c *gin.Context) {
 }
 
 func respondErr(c *gin.Context, err error) {
-	if errors.Is(err, domain.ErrNotFound) {
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
-		return
+	case errors.Is(err, service.ErrForbidden):
+		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+	default:
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 	}
-	c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
 }

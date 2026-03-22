@@ -25,3 +25,13 @@ func GetUserID(c *gin.Context) string {
 func SetUserID(c *gin.Context, id string) {
 	c.Set(userIDKey, id)
 }
+
+// OptionalAuth reads the JWT if present and sets userID in context,
+// but does not abort if the token is missing or invalid.
+// Full implementation added in the auth step.
+func OptionalAuth() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		// TODO: parse JWT if present, set userID via SetUserID
+		c.Next()
+	}
+}

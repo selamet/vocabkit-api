@@ -23,9 +23,12 @@ func main() {
 		log.Fatalf("db connect: %v", err)
 	}
 
+	userSvc := service.NewUserService(gdb)
+
 	srv := server.New(cfg, server.Deps{
-		UserSvc:    service.NewUserService(gdb),
+		UserSvc:    userSvc,
 		ProfileSvc: service.NewProfileService(gdb),
+		DeckSvc:    service.NewDeckService(gdb, userSvc),
 	})
 
 	log.Printf("starting server on port %s", cfg.Port)

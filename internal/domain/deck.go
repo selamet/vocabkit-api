@@ -8,6 +8,8 @@ import (
 
 type DeckProgress struct {
 	Learned    int `json:"learned"`
+	Reviewing  int `json:"reviewing"`
+	NotStarted int `json:"notStarted"`
 	Total      int `json:"total"`
 	Percentage int `json:"percentage"`
 }

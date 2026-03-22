@@ -18,6 +18,7 @@ type Server struct {
 type Deps struct {
 	UserSvc    *service.UserService
 	ProfileSvc *service.ProfileService
+	DeckSvc    *service.DeckService
 }
 
 func New(cfg *config.Config, deps Deps) *Server {
@@ -36,14 +37,33 @@ func (s *Server) registerRoutes(deps Deps) {
 	s.router.GET("/health", health.Handler)
 
 	userH := handler.NewUserHandler(deps.UserSvc, deps.ProfileSvc)
+	deckH := handler.NewDeckHandler(deps.DeckSvc)
 
 	api := s.router.Group("/api")
-	api.Use(middleware.Auth())
+
+	// Public deck routes (optional auth to populate is_owned/is_favorited)
+	decksPublic := api.Group("/decks")
+	decksPublic.Use(middleware.OptionalAuth())
 	{
-		users := api.Group("/users")
+		decksPublic.GET("", deckH.GetAll)
+		decksPublic.GET("/:id", deckH.GetByID)
+	}
+
+	// Protected routes
+	protected := api.Group("")
+	protected.Use(middleware.Auth())
+	{
+		users := protected.Group("/users")
 		users.GET("/me", userH.GetMe)
 		users.PATCH("/me", userH.UpdateMe)
 		users.GET("/me/profile", userH.GetProfile)
+
+		decks := protected.Group("/decks")
+		decks.GET("/my", deckH.GetMyDecks)
+		decks.POST("", deckH.Create)
+		decks.PATCH("/:id", deckH.Update)
+		decks.DELETE("/:id", deckH.Delete)
+		decks.POST("/:id/favorite", deckH.ToggleFavorite)
 	}
 }
 
