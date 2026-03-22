@@ -61,7 +61,7 @@ func (h *DeckHandler) GetMyDecks(c *gin.Context) {
 func (h *DeckHandler) Create(c *gin.Context) {
 	var req service.CreateDeckRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		bindErr(c, err)
 		return
 	}
 
@@ -76,7 +76,7 @@ func (h *DeckHandler) Create(c *gin.Context) {
 func (h *DeckHandler) Update(c *gin.Context) {
 	var req service.UpdateDeckRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		bindErr(c, err)
 		return
 	}
 

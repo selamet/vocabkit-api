@@ -11,16 +11,21 @@ type Config struct {
 	DBURL           string
 	JWTSecret       string
 	JWTExpiryHours  int
+	AllowedOrigins  string // comma-separated, default "*"
 }
 
 func Load() *Config {
-	cfg := &Config{
+	origins := os.Getenv("ALLOWED_ORIGINS")
+	if origins == "" {
+		origins = "*"
+	}
+	return &Config{
 		Port:           getRequired("PORT"),
 		DBURL:          getRequired("DB_URL"),
 		JWTSecret:      getRequired("JWT_SECRET"),
 		JWTExpiryHours: getRequiredInt("JWT_EXPIRY_HOURS"),
+		AllowedOrigins: origins,
 	}
-	return cfg
 }
 
 func getRequired(key string) string {

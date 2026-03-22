@@ -2,21 +2,30 @@ package handler
 
 import (
 	"errors"
-	"net/http"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/selamet/vocabkit-api/internal/apperr"
 	"github.com/selamet/vocabkit-api/internal/domain"
 	"github.com/selamet/vocabkit-api/internal/service"
 )
 
+// respondErr maps domain/service sentinel errors to apperr types then delegates
+// to apperr.ErrorResponse for consistent HTTP status codes.
 func respondErr(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, domain.ErrNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+		apperr.ErrorResponse(c, apperr.ErrNotFound)
 	case errors.Is(err, service.ErrForbidden):
-		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+		apperr.ErrorResponse(c, apperr.ErrForbidden)
 	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal server error"})
+		apperr.ErrorResponse(c, err)
 	}
+}
+
+// bindErr wraps a ShouldBindJSON error as a 422 ValidationError response.
+func bindErr(c *gin.Context, err error) {
+	apperr.ErrorResponse(c, &apperr.ValidationError{
+		Fields: map[string]string{"body": err.Error()},
+	})
 }

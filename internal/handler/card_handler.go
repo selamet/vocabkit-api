@@ -29,7 +29,7 @@ func (h *CardHandler) GetByDeckID(c *gin.Context) {
 func (h *CardHandler) Create(c *gin.Context) {
 	var req service.CreateCardRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		bindErr(c, err)
 		return
 	}
 
@@ -44,7 +44,7 @@ func (h *CardHandler) Create(c *gin.Context) {
 func (h *CardHandler) BulkUpsert(c *gin.Context) {
 	var req service.BulkUpsertRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		bindErr(c, err)
 		return
 	}
 
@@ -59,7 +59,7 @@ func (h *CardHandler) BulkUpsert(c *gin.Context) {
 func (h *CardHandler) Update(c *gin.Context) {
 	var req service.UpdateCardRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		bindErr(c, err)
 		return
 	}
 
@@ -82,7 +82,7 @@ func (h *CardHandler) Delete(c *gin.Context) {
 func (h *CardHandler) Review(c *gin.Context) {
 	var req service.ReviewRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		bindErr(c, err)
 		return
 	}
 

@@ -21,7 +21,7 @@ func NewSessionHandler(sessionSvc *service.SessionService) *SessionHandler {
 func (h *SessionHandler) Complete(c *gin.Context) {
 	var req service.CompleteSessionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		bindErr(c, err)
 		return
 	}
 

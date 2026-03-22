@@ -29,9 +29,10 @@ type Deps struct {
 
 func New(cfg *config.Config, deps Deps) *Server {
 	router := gin.New()
-	router.Use(gin.Recovery())
+	router.Use(middleware.Recovery())
 	router.Use(middleware.RequestID())
-	router.Use(middleware.CORS())
+	router.Use(middleware.Logger())
+	router.Use(middleware.CORS(cfg.AllowedOrigins))
 
 	if err := router.SetTrustedProxies(nil); err != nil {
 		panic("failed to set trusted proxies: " + err.Error())
@@ -63,7 +64,7 @@ func registerRoutes(r *gin.Engine, deps Deps) {
 
 	// Public deck routes — optional auth populates is_owned / is_favorited
 	decksPublic := api.Group("/decks")
-	decksPublic.Use(middleware.OptionalAuth())
+	decksPublic.Use(middleware.IPRateLimit(), middleware.OptionalAuth())
 	{
 		decksPublic.GET("", deckH.GetAll)
 		decksPublic.GET("/:id", deckH.GetByID)
@@ -71,7 +72,7 @@ func registerRoutes(r *gin.Engine, deps Deps) {
 
 	// Protected routes
 	protected := api.Group("")
-	protected.Use(middleware.Auth())
+	protected.Use(middleware.Auth(), middleware.UserRateLimit())
 	{
 		users := protected.Group("/users")
 		users.GET("/me", userH.GetMe)
