@@ -24,6 +24,7 @@ type Deps struct {
 	DeckSvc    *service.DeckService
 	CardSvc    *service.CardService
 	SessionSvc *service.SessionService
+	AchieveSvc *service.AchievementService
 }
 
 func New(cfg *config.Config, deps Deps) *Server {
@@ -56,6 +57,7 @@ func registerRoutes(r *gin.Engine, deps Deps) {
 	deckH    := handler.NewDeckHandler(deps.DeckSvc)
 	cardH    := handler.NewCardHandler(deps.CardSvc)
 	sessionH := handler.NewSessionHandler(deps.SessionSvc)
+	achieveH := handler.NewAchievementHandler(deps.AchieveSvc)
 
 	api := r.Group("/api")
 
@@ -100,6 +102,9 @@ func registerRoutes(r *gin.Engine, deps Deps) {
 		sessions.POST("", sessionH.Complete)
 		sessions.GET("", sessionH.GetByUserID)
 		sessions.GET("/recent", sessionH.GetRecent)
+
+		// achievement routes
+		protected.GET("/achievements", achieveH.GetAll)
 	}
 }
 
